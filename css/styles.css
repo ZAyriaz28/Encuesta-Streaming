@@ -293,6 +293,40 @@ tbody tr:hover { background: rgba(139,92,246,0.06); }
 .chart-card { margin-top: 24px; }
 .chart-card canvas { max-height: 360px; }
 
+/* Toggle "Vista general" / "Por pregunta" del panel admin. */
+.cv-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cv-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 6px 14px;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cv-toggle-btn + .cv-toggle-btn { border-left: 1px solid var(--border); }
+.cv-toggle-btn.active { background: rgba(139,92,246,0.55); color: var(--text); }
+
+.chart-note {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 0 0 18px;
+}
+
+/* La altura real la fija admin.js según la cantidad de preguntas
+   (una barra por pregunta necesita más alto que las 360px fijas de
+   .chart-card canvas de arriba), por eso esta regla es más
+   específica y la anula. */
+.general-chart-wrap { position: relative; width: 100%; }
+.general-chart-wrap canvas { max-height: none; }
+
 .tag { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
 .tag-a { background: rgba(139,92,246,0.18); color: #c4b5fd; }
 .tag-b { background: rgba(34,211,238,0.15); color: #67e8f9; }
