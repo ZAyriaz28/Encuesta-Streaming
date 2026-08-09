@@ -49,6 +49,7 @@ export const QUESTIONS = [
     type: "nominal",
     options: ["Sí", "No"],
     required: true,
+    showIf: (a) => a.P3 === "Sí",
   },
   {
     id: "P2",
