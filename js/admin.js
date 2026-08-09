@@ -42,14 +42,28 @@ const els = {
   questionSelect: document.getElementById("question-select"),
   tableContainer: document.getElementById("table-container"),
   chartCanvas: document.getElementById("stats-chart"),
+  btnViewGeneral: document.getElementById("btn-view-general"),
+  btnViewIndividual: document.getElementById("btn-view-individual"),
+  viewGeneral: document.getElementById("view-general"),
+  viewIndividual: document.getElementById("view-individual"),
+  generalChartCanvas: document.getElementById("general-chart"),
+  generalChartWrap: document.getElementById("general-chart-wrap"),
 };
 
 let responses = []; // [{ id, answers, createdAt, ruta }]
 let chartInstance = null;
+let generalChartInstance = null; // única instancia de Chart.js de la vista general
+let currentView = "general"; // "general" | "individual" — controla qué contenedor está visible
 
 // Preguntas analizables: excluye pantallas informativas (type "info"),
 // que no guardan respuesta y no tienen `options` para graficar/exportar.
 const ANALYZABLE_QUESTIONS = QUESTIONS.filter((q) => q.type !== "info");
+
+// Paleta cualitativa para los segmentos del gráfico general (hasta 8
+// "grupos" por pregunta). Evito el rojo (--danger) a propósito: en un
+// gráfico puramente categórico, un rojo se lee como "alerta/error" y
+// no representa nada malo aquí, solo es una categoría más.
+const GENERAL_PALETTE = ["#8b5cf6", "#22d3ee", "#34d399", "#fbbf24", "#60a5fa", "#f472b6", "#fb923c", "#2dd4bf"];
 
 // ---------------------------------------------------------------------
 // Autenticación
@@ -97,7 +111,10 @@ async function loadResponses() {
     renderStats();
     populateQuestionSelect();
     renderTable();
-    renderChart(els.questionSelect.value);
+    // Redibuja SOLO la vista actualmente visible (general o individual)
+    // con los datos recién cargados. Evita calcular/renderizar la vista
+    // oculta innecesariamente en cada refresh.
+    setView(currentView);
   } catch (err) {
     console.error("Error cargando respuestas:", err);
     els.tableContainer.innerHTML = `<p class="empty-state">Error al cargar los datos. Verifica tu conexión y las reglas de Firestore.</p>`;
@@ -191,13 +208,18 @@ function populateQuestionSelect() {
     opt.textContent = `${q.id} — ${q.text.slice(0, 50)}${q.text.length > 50 ? "…" : ""}`;
     els.questionSelect.appendChild(opt);
   });
-  els.questionSelect.addEventListener("change", (e) => renderChart(e.target.value));
 }
 
-function renderChart(questionId) {
-  const q = getQuestion(questionId);
-  if (!q) return;
-
+/**
+ * Calcula labels/data para graficar una pregunta a partir de
+ * `responses`. Es la ÚNICA fuente de verdad para esta lógica: la
+ * usan tanto renderChart() (vista individual) como
+ * computeGeneralChartData() (vista general, vía renderGeneralChart()).
+ * Si se duplicara, cualquier ajuste futuro (ej. un nuevo `type` de
+ * pregunta) habría que replicarlo en dos lugares y eventualmente se
+ * desincronizarían.
+ */
+function computeSeriesForQuestion(q) {
   let labels = [];
   let data = [];
 
@@ -226,6 +248,15 @@ function renderChart(questionId) {
     labels = Array.from(counts.keys());
     data = Array.from(counts.values());
   }
+
+  return { labels, data };
+}
+
+function renderChart(questionId) {
+  const q = getQuestion(questionId);
+  if (!q) return;
+
+  const { labels, data } = computeSeriesForQuestion(q);
 
   if (chartInstance) chartInstance.destroy();
   chartInstance = new Chart(els.chartCanvas, {
@@ -256,6 +287,159 @@ function renderChart(questionId) {
     },
   });
 }
+
+/**
+ * Calcula, para CADA pregunta analizable, sus categorías reales +
+ * el % de respondientes en cada una — reutilizando
+ * computeSeriesForQuestion() como única fuente de verdad para no
+ * duplicar la lógica de conteo/bins.
+ *
+ * "% de respondientes" (no "% de selecciones"): el denominador es
+ * siempre la cantidad de personas que respondieron esa pregunta.
+ * Para nominal/ordinal (opción única) los segmentos suman 100%.
+ * Para nominal_multi (selección múltiple) pueden sumar MÁS de 100%,
+ * porque una misma persona cuenta en varios segmentos a la vez —
+ * es matemáticamente correcto, no un error, y se explica en la nota
+ * bajo el gráfico.
+ */
+function computeGeneralChartData() {
+  const questions = ANALYZABLE_QUESTIONS.filter((q) => responses.some((r) => r.answers && q.id in r.answers));
+
+  const perQuestion = questions.map((q) => {
+    const { labels, data } = computeSeriesForQuestion(q);
+    const totalRespondents = responses.filter((r) => r.answers && q.id in r.answers).length;
+    const percentages = data.map((count) => (totalRespondents ? (count / totalRespondents) * 100 : 0));
+    return { question: q, labels, percentages };
+  });
+
+  const maxSegments = perQuestion.reduce((max, pq) => Math.max(max, pq.labels.length), 0);
+
+  // Un dataset por "posición de segmento" (Grupo 1..N), no por
+  // categoría real: las categorías cambian de significado entre
+  // preguntas (P1 = Sí/No, P7 = Mañana/Tarde...; los bins numéricos
+  // son rangos de valores). Guardamos las etiquetas reales en
+  // `_realLabels` para el tooltip, ya que la leyenda no puede
+  // mostrar 38 vocabularios distintos a la vez.
+  const datasets = [];
+  for (let i = 0; i < maxSegments; i++) {
+    datasets.push({
+      label: `Grupo ${i + 1}`,
+      data: perQuestion.map((pq) => pq.percentages[i] ?? 0),
+      backgroundColor: GENERAL_PALETTE[i % GENERAL_PALETTE.length],
+      stack: "pct",
+      _realLabels: perQuestion.map((pq) => pq.labels[i] ?? null),
+    });
+  }
+
+  return {
+    yLabels: perQuestion.map((pq) => pq.question.id),
+    fullTexts: perQuestion.map((pq) => pq.question.text),
+    datasets,
+  };
+}
+
+/**
+ * Vista general: UN SOLO gráfico de barras horizontales apiladas,
+ * una barra por pregunta (todas las 38 analizables), cada una
+ * dividida en % por categoría. Da un panorama estadístico completo
+ * de la encuesta en una sola imagen, cumpliendo el objetivo de
+ * "comprender preferencias, frecuencia de uso y comportamiento" de
+ * un vistazo, antes de entrar al detalle pregunta por pregunta.
+ */
+function renderGeneralChart() {
+  if (generalChartInstance) {
+    generalChartInstance.destroy();
+    generalChartInstance = null;
+  }
+
+  if (responses.length === 0) {
+    els.generalChartWrap.style.height = "auto";
+    els.generalChartWrap.innerHTML = '<p class="empty-state">Aún no hay respuestas registradas.</p>';
+    return;
+  }
+
+  // El canvas se destruye junto con el chart al hacer .destroy() en
+  // algunos navegadores al reusar el mismo <canvas>; lo reconstruimos
+  // para partir de un elemento limpio en cada render.
+  els.generalChartWrap.innerHTML = "";
+  const canvas = document.createElement("canvas");
+  canvas.id = "general-chart";
+  els.generalChartWrap.appendChild(canvas);
+
+  const { yLabels, fullTexts, datasets } = computeGeneralChartData();
+
+  // Altura dinámica: ~26px por barra para que no queden amontonadas
+  // con 38 preguntas, con un mínimo razonable si hay pocas.
+  els.generalChartWrap.style.height = `${Math.max(320, yLabels.length * 26)}px`;
+
+  generalChartInstance = new Chart(canvas, {
+    type: "bar",
+    data: { labels: yLabels, datasets },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              const idx = items[0].dataIndex;
+              return `${items[0].label} — ${fullTexts[idx]}`;
+            },
+            label: (ctx) => {
+              const realLabel = ctx.dataset._realLabels?.[ctx.dataIndex];
+              if (!realLabel || ctx.raw === 0) return null; // omite segmentos vacíos
+              return `${realLabel}: ${ctx.raw.toFixed(1)}%`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          beginAtZero: true,
+          ticks: { color: "#9aa3b5", callback: (v) => `${v}%` },
+          grid: { color: "#313745" },
+        },
+        y: {
+          stacked: true,
+          ticks: { color: "#9aa3b5", font: { size: 10 } },
+          grid: { display: false },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Alterna entre la vista general (todas las preguntas a la vez) y la
+ * vista individual (selector + un gráfico grande). Son mutuamente
+ * excluyentes: activar una oculta y detiene el render de la otra.
+ */
+function setView(view) {
+  currentView = view;
+  const isGeneral = view === "general";
+
+  els.viewGeneral.classList.toggle("hidden", !isGeneral);
+  els.viewIndividual.classList.toggle("hidden", isGeneral);
+  els.btnViewGeneral.classList.toggle("active", isGeneral);
+  els.btnViewIndividual.classList.toggle("active", !isGeneral);
+  els.btnViewGeneral.setAttribute("aria-selected", String(isGeneral));
+  els.btnViewIndividual.setAttribute("aria-selected", String(!isGeneral));
+
+  if (responses.length === 0) return;
+
+  if (isGeneral) {
+    renderGeneralChart();
+  } else {
+    renderChart(els.questionSelect.value);
+  }
+}
+
+els.btnViewGeneral.addEventListener("click", () => setView("general"));
+els.btnViewIndividual.addEventListener("click", () => setView("individual"));
+els.questionSelect.addEventListener("change", (e) => renderChart(e.target.value));
 
 function buildHistogram(values, binCount = 6) {
   if (values.length === 0) return { binLabels: [], counts: [] };
