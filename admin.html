@@ -50,12 +50,37 @@
 
       <div class="card chart-card">
         <div class="toolbar" style="margin-bottom:14px;">
-          <div class="toolbar-left"><strong>Distribución por pregunta</strong></div>
+          <div class="toolbar-left"><strong>Distribución de respuestas</strong></div>
           <div class="toolbar-right">
-            <select id="question-select"></select>
+            <div class="cv-toggle" role="tablist" aria-label="Modo de visualización de gráficos">
+              <button id="btn-view-general" type="button" class="cv-toggle-btn active" role="tab" aria-selected="true">Vista general</button>
+              <button id="btn-view-individual" type="button" class="cv-toggle-btn" role="tab" aria-selected="false">Por pregunta</button>
+            </div>
           </div>
         </div>
-        <canvas id="stats-chart"></canvas>
+
+        <!-- Vista individual: selector + un solo gráfico grande -->
+        <div id="view-individual" class="hidden">
+          <div class="toolbar" style="margin-bottom:14px;">
+            <div class="toolbar-left">Pregunta:</div>
+            <div class="toolbar-right"><select id="question-select"></select></div>
+          </div>
+          <canvas id="stats-chart"></canvas>
+        </div>
+
+        <!-- Vista general: UN solo gráfico horizontal con las 38
+             preguntas normalizadas a %, una barra por pregunta. -->
+        <div id="view-general">
+          <p class="chart-note">
+            Cada barra es una pregunta. Los colores representan posiciones ("Grupo 1", "Grupo 2"...),
+            no la misma opción entre preguntas — pasa el mouse sobre un segmento para ver el detalle real.
+            En preguntas de selección múltiple la barra puede superar el 100%, porque una misma persona
+            puede marcar varias opciones.
+          </p>
+          <div id="general-chart-wrap" class="general-chart-wrap">
+            <canvas id="general-chart"></canvas>
+          </div>
+        </div>
       </div>
 
       <div class="card" style="margin-top:24px;">
