@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Encuesta · Hábitos de Consumo de Contenido en Streaming</title>
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand">📊 Encuesta Streaming</span>
+      <a class="admin-link" href="admin.html">Administrador</a>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <!-- ============== PANTALLA DE INTRODUCCIÓN ============== -->
+    <section id="intro-screen" class="card intro-card">
+      <h1>Hábitos de Consumo de Contenido en Streaming</h1>
+      <p class="lead">
+        Esta encuesta busca analizar los hábitos de consumo de contenido en plataformas de streaming
+        de los participantes, con el fin de comprender sus preferencias, frecuencia de uso y
+        comportamiento de visualización.
+      </p>
+      <div class="info-box">
+        <p>
+          La encuesta tiene <strong>fines académicos</strong>. Sus respuestas serán utilizadas
+          únicamente para el análisis de la información recopilada y no se solicitarán datos que
+          permitan identificarle personalmente.
+        </p>
+      </div>
+      <button id="btn-start" class="btn btn-primary btn-lg">Comenzar encuesta</button>
+    </section>
+
+    <!-- ============== WIZARD (una pregunta a la vez) ============== -->
+    <section id="wizard-screen" class="card wizard-card hidden">
+      <div class="progress-outer">
+        <div id="progress-bar" class="progress-inner" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+      </div>
+      <p id="progress-label" class="progress-label"></p>
+      <p id="section-label" class="section-label"></p>
+
+      <form id="survey-form">
+        <div id="question-wrap"></div>
+        <p id="error-msg" class="error-msg" role="alert"></p>
+
+        <div class="nav-buttons">
+          <button type="button" id="btn-back" class="btn btn-secondary">Atrás</button>
+          <button type="button" id="btn-next" class="btn btn-primary">Siguiente</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============== PANTALLA DE AGRADECIMIENTO ============== -->
+    <section id="thanks-screen" class="card thanks-card hidden">
+      <div class="check-icon">✓</div>
+      <h1>¡Gracias por su participación!</h1>
+      <p class="lead">Su respuesta ha sido registrada correctamente. Agradecemos el tiempo dedicado a esta encuesta.</p>
+    </section>
+
+  </main>
+
+  <footer class="page-footer">
+    <p>Encuesta académica · Hábitos de Consumo de Contenido en Streaming</p>
+  </footer>
+
+  <script type="module" src="js/survey.js"></script>
+</body>
+</html>

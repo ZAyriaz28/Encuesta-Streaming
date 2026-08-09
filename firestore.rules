@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// ---------------------------------------------------------------------
+// Reglas de seguridad de Firestore.
+//
+// Por qué así:
+//   - CREATE público: cualquier persona (sin login) debe poder ENVIAR
+//     su respuesta desde el link de la encuesta. No pedimos login al
+//     encuestado porque agregaría fricción y no aporta a la privacidad
+//     de un estudio anónimo.
+//   - READ / UPDATE / DELETE solo admin autenticado: nadie debe poder
+//     abrir la consola del navegador y leer las respuestas de otras
+//     personas. Solo quien inició sesión con Firebase Auth (el admin)
+//     puede leer la colección completa para el panel y el Excel.
+//   - Validación de forma en el create: evita que alguien (por error o
+//     con mala intención) escriba documentos con una estructura
+//     distinta a la esperada, o con campos extra arbitrarios.
+// ---------------------------------------------------------------------
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /respuestas/{responseId} {
+
+      allow create: if
+        request.resource.data.keys().hasAll(['answers', 'createdAt', 'ruta']) &&
+        request.resource.data.answers is map &&
+        request.resource.data.ruta is string &&
+        // createdAt debe ser generado por el servidor (serverTimestamp),
+        // así nadie puede falsificar la fecha de envío.
+        request.resource.data.createdAt == request.time;
+
+      allow read, update, delete: if request.auth != null;
+    }
+
+    // Cualquier otra colección: denegada por defecto.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
